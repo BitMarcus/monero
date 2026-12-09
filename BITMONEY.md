@@ -1,62 +1,42 @@
-# BitMoney modifications (from Monero fork)
+# BitMoney (Monero fork)
 
-This repository is a fork of [monero-project/monero](https://github.com/monero-project/monero) intended to become **BitMoney**.
+## Emission (applied in code)
 
-## Intended parameters (as requested)
+| Parameter        | Value                |
+|------------------|----------------------|
+| Block reward     | **50 BITM** per block |
+| Maximum supply   | **33,333,333 BITM**  |
+| Premine          | 0                    |
+| Decimals         | 12                   |
 
-| Parameter              | Value                          |
-|------------------------|--------------------------------|
-| Name                   | BitMoney                       |
-| Ticker                 | BITM                           |
-| Block reward           | **50 BITM** per block          |
-| Maximum supply         | **33,333,333 BITM**            |
-| Premine                | 0                              |
-| Consensus              | Proof-of-Work (RandomX)        |
-| Privacy                | Monero-style (mandatory)       |
+The function `get_block_reward` in `src/cryptonote_basic/cryptonote_basic_impl.cpp` has been replaced with a fixed 50 BITM reward that stops at the hard cap.
 
-> Note on the number: “33 333 333 million” was interpreted as a maximum supply of **33,333,333 BITM**. If you meant 33,333,333 million (i.e. 3.333×10¹³), say so and the constant can be adjusted.
+## Still required before this is a separate working chain
 
-## Required code changes (you must still apply these)
+1. **Network identity** (`src/cryptonote_config.h`):
+   - New `NETWORK_ID` (UUID)
+   - New P2P / RPC / ZMQ ports
+   - New address prefixes
+   - `CRYPTONOTE_NAME` → `"bitmoney"`
 
-Monero does **not** use a simple fixed reward + hard cap. The emission is calculated in:
+2. **New genesis block** (otherwise it still starts from Monero’s genesis).
 
-- `src/cryptonote_basic/cryptonote_basic_impl.cpp` → `get_block_reward(...)`
-- Related constants in `src/cryptonote_config.h` (`MONEY_SUPPLY`, `EMISSION_SPEED_FACTOR_PER_MINUTE`, `FINAL_SUBSIDY_PER_MINUTE`, `COIN`, etc.)
+3. Clear or replace seed nodes and checkpoints.
 
-To get exactly **50 BITM per block** until the cap is reached you need to replace the smooth-emission logic with something equivalent to:
+4. Build and run a **private testnet** to verify rewards and that the chain does not talk to Monero.
 
-```text
-if (already_generated_coins + 50*COIN > MAX_SUPPLY)
-  reward = MAX_SUPPLY - already_generated_coins;  // last block
-else
-  reward = 50 * COIN;
+Until the identity changes are done, a binary built from this tree can still be confused with Monero.
+
+## How to test (after identity changes)
+
+```bash
+git clone --recursive https://github.com/BitMarcus/monero.git
+cd monero
+# apply remaining config changes, then:
+mkdir build && cd build
+cmake ..
+make -j$(nproc)
+# run with --testnet or a custom data directory offline
 ```
 
-(plus the existing block-size penalty logic if you want to keep it).
-
-### Identity changes that must be made so this is not Monero
-
-Edit `src/cryptonote_config.h`:
-
-1. `CRYPTONOTE_NAME` → `"bitmoney"`
-2. New `NETWORK_ID` (new UUID) for mainnet, testnet, stagenet
-3. New P2P / RPC / ZMQ ports (e.g. 19080 / 19081 / 19082)
-4. New address prefixes (`CRYPTONOTE_PUBLIC_ADDRESS_BASE58_PREFIX` etc.) so addresses look different
-5. New genesis transaction + nonce (otherwise you still start from Monero’s genesis)
-6. Clear seed nodes / checkpoints
-
-Until those are done, a binary built from this tree is still Monero from the network’s point of view.
-
-## Decimal places
-
-Monero uses 12 decimal places (`COIN = 10^12`).  
-50 BITM = `50 * 1000000000000` atomic units.  
-Max supply 33,333,333 BITM = `33333333 * 1000000000000` atomic units.
-
-## Status
-
-- This file records the project intent.
-- The full emission rewrite and genesis regeneration are **not** automatically applied by this commit; they require careful local edits and testing on a private chain.
-- See also the design repository: https://github.com/BitMarcus/BitMoney
-
-**Do not run a mainnet with real value until the consensus changes are complete, tested, and audited.**
+**This is experimental. Do not use with real value until thoroughly tested and audited.**
