@@ -1,4 +1,5 @@
 // Copyright (c) 2014-2024, The Monero Project
+// Copyright (c) 2026, BitMoney modifications
 //
 // All rights reserved.
 //
@@ -79,21 +80,26 @@ namespace cryptonote {
     return CRYPTONOTE_MAX_TX_SIZE;
   }
   //-----------------------------------------------------------------------------------------------
+  // BitMoney emission:
+  //   Fixed 50 BITM per block until hard cap of 33,333,333 BITM.
+  //   1 BITM = COIN = 10^12 atomic units.
   bool get_block_reward(size_t median_weight, size_t current_block_weight, uint64_t already_generated_coins, uint64_t &reward, uint8_t version) {
-    static_assert(DIFFICULTY_TARGET_V2%60==0&&DIFFICULTY_TARGET_V1%60==0,"difficulty targets must be a multiple of 60");
-    const int target = version < 2 ? DIFFICULTY_TARGET_V1 : DIFFICULTY_TARGET_V2;
-    const int target_minutes = target / 60;
-    const int emission_speed_factor = EMISSION_SPEED_FACTOR_PER_MINUTE - (target_minutes-1);
+    const uint64_t BITMONEY_BLOCK_REWARD = 50ULL * COIN;                    // 50 BITM
+    const uint64_t BITMONEY_MAX_SUPPLY   = 33333333ULL * COIN;              // 33,333,333 BITM
 
-    uint64_t base_reward = (MONEY_SUPPLY - already_generated_coins) >> emission_speed_factor;
-    if (base_reward < FINAL_SUBSIDY_PER_MINUTE*target_minutes)
-    {
-      base_reward = FINAL_SUBSIDY_PER_MINUTE*target_minutes;
+    if (already_generated_coins >= BITMONEY_MAX_SUPPLY) {
+      reward = 0;
+      return true;
+    }
+
+    uint64_t base_reward = BITMONEY_BLOCK_REWARD;
+    if (already_generated_coins + base_reward > BITMONEY_MAX_SUPPLY) {
+      base_reward = BITMONEY_MAX_SUPPLY - already_generated_coins;
     }
 
     uint64_t full_reward_zone = get_min_block_weight(version);
 
-    //make it soft
+    // soft median
     if (median_weight < full_reward_zone) {
       median_weight = full_reward_zone;
     }
@@ -103,14 +109,13 @@ namespace cryptonote {
       return true;
     }
 
-    if(current_block_weight > 2 * median_weight) {
+    if (current_block_weight > 2 * median_weight) {
       MERROR("Block cumulative weight is too big: " << current_block_weight << ", expected less than " << 2 * median_weight);
       return false;
     }
 
+    // Keep the original size-penalty math so oversized blocks are still penalised
     uint64_t product_hi;
-    // BUGFIX: 32-bit saturation bug (e.g. ARM7), the result was being
-    // treated as 32-bit by default.
     uint64_t multiplicand = 2 * median_weight - current_block_weight;
     multiplicand *= current_block_weight;
     uint64_t product_lo = mul128(base_reward, multiplicand, &product_hi);
@@ -120,7 +125,7 @@ namespace cryptonote {
     div128_64(product_hi, product_lo, median_weight, &reward_hi, &reward_lo, NULL, NULL);
     div128_64(reward_hi, reward_lo, median_weight, &reward_hi, &reward_lo, NULL, NULL);
     assert(0 == reward_hi);
-    assert(reward_lo < base_reward);
+    assert(reward_lo <= base_reward);
 
     reward = reward_lo;
     return true;
@@ -299,7 +304,6 @@ namespace cryptonote {
   {
     static_assert(sizeof(uint64_t) * 4 == sizeof(crypto::hash), "hash is wrong size");
 
-    // We have to copy these buffers b/c of the strict aliasing rule
     uint64_t va[4];
     memcpy(va, &ha, sizeof(crypto::hash));
     uint64_t vb[4];
@@ -323,7 +327,6 @@ namespace cryptonote {
   {
     static_assert(sizeof(uint64_t) * 4 == sizeof(crypto::hash), "hash is wrong size");
 
-    // We have to copy this buffer b/c of the strict aliasing rule
     uint64_t vh[4];
     memcpy(vh, &h, sizeof(crypto::hash));
 
